@@ -1,6 +1,9 @@
 package com.link.social
 
 import android.os.Bundle
+import android.os.Build
+import android.Manifest
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.widget.VideoView
 import android.widget.MediaController
@@ -10,6 +13,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import coil.compose.AsyncImage
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
+import com.google.firebase.messaging.FirebaseMessaging
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -49,6 +55,8 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun LinkApp(api: SupabaseApi) {
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
     var loggedIn by remember { mutableStateOf(api.hasSession()) }
     var user by remember { mutableStateOf(api.currentUser()) }
     var selected by remember { mutableStateOf("Home") }
@@ -125,7 +133,20 @@ fun LinkApp(api: SupabaseApi) {
         } catch (e: Exception) { message = e.message ?: "Could not load more posts"; error = true }
     }
 
-    LaunchedEffect(loggedIn) { if (loggedIn) { loadFeed(); try { notifications = api.fetchNotifications() } catch (_: Exception) { } } }
+    LaunchedEffect(loggedIn) {
+        if (loggedIn) {
+            loadFeed()
+            try { notifications = api.fetchNotifications() } catch (_: Exception) { }
+            FirebaseMessaging.getInstance().token.addOnSuccessListener { token ->
+                scope.launch { runCatching { api.registerPushToken(token) } }
+            }
+            if (Build.VERSION.SDK_INT >= 33 &&
+                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+            ) {
+                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+    }
     LaunchedEffect(loggedIn, selected) { if (loggedIn && selected == "Reels") try { reels = api.fetchReels() } catch (e: Exception) { message = e.message ?: "Could not load Reels"; error = true } }
     LaunchedEffect(loggedIn, selected) {
         if (loggedIn && selected == "Profile") loadProfile()
