@@ -34,9 +34,10 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 
-private val Ink = Color(0xFF111118)
-private val Accent = Color(0xFF9B78FF)
-private val Panel = Color(0xFF20202B)
+private val Ink = Color(0xFFF7F8F2)
+private val Accent = Color(0xFFB8E34B)
+private val Panel = Color(0xFFFFFFFF)
+private val Muted = Color(0xFF73766C)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -157,7 +158,7 @@ fun LinkApp(api: SupabaseApi) {
         onDispose { socket?.close() }
     }
 
-    MaterialTheme(colorScheme = darkColorScheme(primary = Accent, background = Ink, surface = Panel)) {
+    MaterialTheme(colorScheme = lightColorScheme(primary = Color(0xFF26311B), secondary = Accent, background = Ink, surface = Panel)) {
         if (!loggedIn) {
             AuthScreen(isSignup, { isSignup = it }, email, { email = it }, password, { password = it },
                 username, { username = it }, displayName, { displayName = it }, busy, message, error,
@@ -179,7 +180,7 @@ fun LinkApp(api: SupabaseApi) {
                 topBar = {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp),
                         horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Text("LINK", fontSize = 27.sp, fontWeight = FontWeight.Black, color = Color.White)
+                        Text("LINK", fontSize = 27.sp, fontWeight = FontWeight.Black, color = Color(0xFF20231B))
                         IconButton(onClick = { selected = "Notifications" }) {
                             BadgedBox(badge = { if (notifications.any { !it.isRead }) Badge { Text(notifications.count { !it.isRead }.toString()) } }) {
                                 Icon(Icons.Default.NotificationsNone, "Notifications", tint = Color.White)
@@ -287,7 +288,7 @@ fun LinkApp(api: SupabaseApi) {
                                     }
                                 } else {
                                     if (profile!!.avatarUrl.isNotBlank()) AsyncImage(model = profile!!.avatarUrl, contentDescription = "Profile photo", modifier = Modifier.size(112.dp).padding(bottom = 12.dp))
-                                    else Icon(Icons.Default.AccountCircle, contentDescription = "Profile photo", tint = Color.LightGray, modifier = Modifier.size(92.dp).padding(bottom = 12.dp))
+                                    else Icon(Icons.Default.AccountCircle, contentDescription = "Profile photo", tint = Muted, modifier = Modifier.size(92.dp).padding(bottom = 12.dp))
                                     OutlinedButton(onClick = { profileMediaPicker.launch("image/*") }, enabled = !busy, modifier = Modifier.padding(bottom = 12.dp)) { Icon(Icons.Default.PhotoCamera, null); Spacer(Modifier.width(6.dp)); Text("Change profile photo") }
                                     Text(profile!!.displayName, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
                                     Text("@${profile!!.username}", color = Accent, modifier = Modifier.padding(top = 4.dp))
@@ -527,7 +528,7 @@ private fun ChatScreen(conversations: List<LinkConversation>, active: LinkConver
             LazyColumn(Modifier.weight(1f).fillMaxWidth(), reverseLayout = false, verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(vertical = 8.dp)) {
                 items(messages, key = { it.id }) { m ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = if (m.senderId == myId) Arrangement.End else Arrangement.Start) {
-                        Card(colors = CardDefaults.cardColors(containerColor = if (m.senderId == myId) Color(0xFF493B70) else Panel), shape = RoundedCornerShape(14.dp)) {
+                        Card(colors = CardDefaults.cardColors(containerColor = if (m.senderId == myId) Color(0xFF34451F) else Panel), shape = RoundedCornerShape(14.dp)) {
                             Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
                                 if (m.body.isNotBlank()) Text(m.body, color = Color.White)
                                 val media = m.mediaUrl.orEmpty()
@@ -629,7 +630,7 @@ private fun NotificationScreen(notifications: List<LinkNotification>, onRead: (L
         if (notifications.isEmpty()) Text("You're all caught up.", color = Color.LightGray)
         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 16.dp)) {
             items(notifications, key = { it.id }) { item ->
-                Card(onClick = { if (!item.isRead) onRead(item) }, colors = CardDefaults.cardColors(containerColor = if (item.isRead) Panel else Color(0xFF302A43)), modifier = Modifier.fillMaxWidth()) {
+                Card(onClick = { if (!item.isRead) onRead(item) }, colors = CardDefaults.cardColors(containerColor = if (item.isRead) Panel else Color(0xFFEAF3D7)), modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(14.dp)) {
                         Text(item.body.ifBlank { item.type.replace('_', ' ').replaceFirstChar { it.uppercase() } }, color = Color.White)
                         Text(item.createdAt.replace("T", " ").take(16), color = Color.LightGray, fontSize = 10.sp, modifier = Modifier.padding(top = 5.dp))
@@ -650,22 +651,61 @@ private fun AuthScreen(
     displayName: String, onDisplayName: (String) -> Unit,
     busy: Boolean, message: String, isError: Boolean, onSubmit: () -> Unit
 ) {
-    Column(Modifier.fillMaxSize().background(Ink).padding(24.dp), verticalArrangement = Arrangement.Center) {
-        Text("LINK", color = Color.White, fontSize = 38.sp, fontWeight = FontWeight.Black)
-        Text("Find your people. Build your circle.", color = Color.LightGray, modifier = Modifier.padding(top = 6.dp, bottom = 28.dp))
-        Text(if (isSignup) "Create your account" else "Welcome back", color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.Bold)
-        if (isSignup) {
-            OutlinedTextField(displayName, onDisplayName, label = { Text("Your name") }, modifier = Modifier.fillMaxWidth().padding(top = 12.dp), singleLine = true)
-            OutlinedTextField(username, onUsername, label = { Text("Username") }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp), singleLine = true)
-        }
-        OutlinedTextField(email, onEmail, label = { Text("Email") }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp), singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email))
-        OutlinedTextField(password, onPassword, label = { Text("Password") }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp), singleLine = true, visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
-        if (message.isNotBlank()) Text(message, color = if (isError) Color(0xFFFF8585) else Color(0xFF9BE7B0), modifier = Modifier.padding(top = 12.dp))
-        Button(onClick = onSubmit, enabled = !busy && email.contains("@") && password.length >= 6 && (!isSignup || (username.length >= 3 && displayName.isNotBlank())), modifier = Modifier.fillMaxWidth().padding(top = 18.dp).height(50.dp)) {
-            Text(if (busy) "Please wait..." else if (isSignup) "Create account" else "Log in")
-        }
-        TextButton(onClick = { onModeChange(!isSignup) }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
-            Text(if (isSignup) "Already have an account? Log in" else "New to LINK? Create account")
+    Box(Modifier.fillMaxSize().background(Ink).padding(20.dp), contentAlignment = Alignment.Center) {
+        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.Start) {
+            Surface(color = Accent, shape = RoundedCornerShape(22.dp), modifier = Modifier.size(58.dp)) {
+                Box(contentAlignment = Alignment.Center) {
+                    Text("L", color = Color(0xFF20231B), fontSize = 34.sp, fontWeight = FontWeight.Black)
+                }
+            }
+            Text("LINK", color = Color(0xFF20231B), fontSize = 34.sp, fontWeight = FontWeight.Black,
+                modifier = Modifier.padding(top = 16.dp))
+            Text("Your people. Your moments. Your space.", color = Muted,
+                fontSize = 14.sp, modifier = Modifier.padding(top = 4.dp, bottom = 22.dp))
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(28.dp),
+                colors = CardDefaults.cardColors(containerColor = Panel),
+                elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
+            ) {
+                Column(Modifier.padding(20.dp)) {
+                    Text(if (isSignup) "Create your account" else "Welcome back",
+                        color = Color(0xFF20231B), fontSize = 23.sp, fontWeight = FontWeight.Bold)
+                    Text(if (isSignup) "Join the conversation and find your circle." else "Log in and catch up with your people.",
+                        color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 5.dp, bottom = 12.dp))
+                    if (isSignup) {
+                        OutlinedTextField(displayName, onDisplayName, label = { Text("Your name") },
+                            modifier = Modifier.fillMaxWidth().padding(top = 8.dp), singleLine = true, shape = RoundedCornerShape(16.dp))
+                        OutlinedTextField(username, onUsername, label = { Text("Username") },
+                            modifier = Modifier.fillMaxWidth().padding(top = 8.dp), singleLine = true, shape = RoundedCornerShape(16.dp))
+                    }
+                    OutlinedTextField(email, onEmail, label = { Text("Email") },
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp), singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email), shape = RoundedCornerShape(16.dp))
+                    OutlinedTextField(password, onPassword, label = { Text("Password") },
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp), singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), shape = RoundedCornerShape(16.dp))
+                    if (message.isNotBlank()) Text(message,
+                        color = if (isError) Color(0xFFB3261E) else Color(0xFF39723A),
+                        modifier = Modifier.padding(top = 12.dp))
+                    Button(onClick = onSubmit,
+                        enabled = !busy && email.contains("@") && password.length >= 6 && (!isSignup || (username.length >= 3 && displayName.isNotBlank())),
+                        modifier = Modifier.fillMaxWidth().padding(top = 18.dp).height(54.dp),
+                        shape = RoundedCornerShape(18.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color(0xFF20231B))) {
+                        Text(if (busy) "Please wait..." else if (isSignup) "Create account" else "Log in",
+                            fontWeight = FontWeight.Bold)
+                    }
+                    TextButton(onClick = { onModeChange(!isSignup) },
+                        modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 4.dp)) {
+                        Text(if (isSignup) "Already have an account? Log in" else "New to LINK? Create account",
+                            color = Color(0xFF47552E))
+                    }
+                }
+            }
+            Text("CONNECT  •  SHARE  •  BELONG", color = Muted, fontSize = 10.sp,
+                fontWeight = FontWeight.Bold, modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 22.dp))
         }
     }
 }
