@@ -30,32 +30,37 @@ Deno.serve(async (req: Request) => {
   if (!user?.id) return Response.json({ error: "Could not verify account." }, { status: 401, headers: corsHeaders });
 
   const adminHeaders = { apikey: serviceKey, Authorization: `Bearer ${serviceKey}` };
-  async function removeUserStorage(bucket: string, prefix: string): Promise<void> {
+  async function removeUserStorage(bucket: string, prefix: string, ownerFolder?: string): Promise<void> {
     const listing = await fetch(`${supabaseUrl}/storage/v1/object/list/${bucket}`, {
       method: "POST",
       headers: { ...adminHeaders, "Content-Type": "application/json" },
       body: JSON.stringify({ prefix, limit: 1000, offset: 0 }),
     });
-    if (!listing.ok) return;
+    if (!listing.ok) throw new Error(`Could not list storage bucket ${bucket} for account cleanup.`);
     const entries = await listing.json();
     const files: string[] = [];
     for (const entry of entries) {
-      const path = `${prefix}/${entry.name}`;
-      if (entry.id || entry.metadata) files.push(path);
-      else await removeUserStorage(bucket, path);
+      const path = prefix ? `${prefix}/${entry.name}` : entry.name;
+      if (entry.id || entry.metadata) {
+        if (!ownerFolder || path.split("/").includes(ownerFolder)) files.push(path);
+      } else {
+        await removeUserStorage(bucket, path, ownerFolder);
+      }
     }
     if (files.length) {
-      await fetch(`${supabaseUrl}/storage/v1/object/${bucket}`, {
+      const removal = await fetch(`${supabaseUrl}/storage/v1/object/${bucket}`, {
         method: "DELETE",
         headers: { ...adminHeaders, "Content-Type": "application/json" },
         body: JSON.stringify({ prefixes: files }),
       });
+      if (!removal.ok) throw new Error(`Could not remove stored media from ${bucket}.`);
     }
   }
 
-  // Remove media stored under the user's own UUID folder before deleting auth.
+  // Public uploads live under the user's UUID folder. Chat uploads are nested
+  // as conversation-id/user-id/file, so scan that bucket for the owner folder.
   await removeUserStorage("public-media", user.id);
-  await removeUserStorage("chat-media", user.id);
+  await removeUserStorage("chat-media", "", user.id);
 
   const deletion = await fetch(`${supabaseUrl}/auth/v1/admin/users/${user.id}`, {
     method: "DELETE",
