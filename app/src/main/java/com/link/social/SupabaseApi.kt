@@ -615,7 +615,7 @@ class SupabaseApi(context: Context) {
         if (auth) {
             val token = getSecret("access_token") ?: error("Please log in.")
             builder.header("Authorization", "Bearer $token")
-        } else builder.header("Authorization", "Bearer $key")
+        }
         if (prefer != null) builder.header("Prefer", prefer)
         val requestBody = body?.toString()?.toRequestBody("application/json; charset=utf-8".toMediaType())
         builder.method(method, when (method) {

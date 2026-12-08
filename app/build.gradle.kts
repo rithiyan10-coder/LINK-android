@@ -10,7 +10,7 @@ val supabaseUrl = providers.gradleProperty("SUPABASE_URL")
     .get()
 val supabasePublishableKey = providers.gradleProperty("SUPABASE_PUBLISHABLE_KEY")
     .orElse(providers.environmentVariable("SUPABASE_PUBLISHABLE_KEY"))
-    .orElse("")
+    .orElse("sb_publishable_Nr-Ota_-Ie-jt_7vnP20Qw_cf8s6dlw")
     .get()
 
 android {
