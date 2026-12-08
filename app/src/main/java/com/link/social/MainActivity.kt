@@ -137,10 +137,12 @@ fun LinkApp(api: SupabaseApi) {
         if (loggedIn) {
             loadFeed()
             try { notifications = api.fetchNotifications() } catch (_: Exception) { }
-            FirebaseMessaging.getInstance().token.addOnSuccessListener { token ->
-                scope.launch { runCatching { api.registerPushToken(token) } }
-            }
-            if (Build.VERSION.SDK_INT >= 33 &&
+            val firebaseAvailable = runCatching {
+                FirebaseMessaging.getInstance().token.addOnSuccessListener { token ->
+                    scope.launch { runCatching { api.registerPushToken(token) } }
+                }
+            }.isSuccess
+            if (firebaseAvailable && Build.VERSION.SDK_INT >= 33 &&
                 ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
             ) {
                 notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
