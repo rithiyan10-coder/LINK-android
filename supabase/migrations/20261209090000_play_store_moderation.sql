@@ -10,7 +10,7 @@ create table if not exists public.user_blocks (
 create table if not exists public.content_reports (
     id uuid primary key default gen_random_uuid(),
     reporter_id uuid not null references auth.users(id) on delete cascade,
-    target_type text not null check (target_type in ('post', 'user')),
+    target_type text not null check (target_type in ('post', 'user', 'reel')),
     target_id uuid not null,
     reason text not null check (char_length(reason) between 3 and 500),
     created_at timestamptz not null default now()
