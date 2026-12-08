@@ -268,7 +268,8 @@ fun LinkApp(api: SupabaseApi) {
                             onPublish = { val uri = reelMediaUri; if (uri != null) scope.launch { busy = true; try { val path = api.uploadPublicMedia(uri, "reels"); api.createReel(reelCaption, path); reelCaption = ""; reelMediaUri = null; reels = api.fetchReels(); message = "Reel published"; error = false } catch (e: Exception) { message = e.message ?: "Reel upload failed"; error = true } finally { busy = false } } },
                             onRefresh = { scope.launch { try { reels = api.fetchReels() } catch (e: Exception) { message = e.message ?: "Could not refresh Reels"; error = true } } },
                             onLike = { reel -> scope.launch { try { api.toggleReelLike(reel.id, reel.likedByMe); reels = api.fetchReels() } catch (e: Exception) { message = e.message ?: "Could not like reel"; error = true } } },
-                            onComment = { reel, body -> scope.launch { try { api.addReelComment(reel.id, body); reels = api.fetchReels(); message = "Comment added"; error = false } catch (e: Exception) { message = e.message ?: "Could not comment"; error = true } } })
+                            onComment = { reel, body -> scope.launch { try { api.addReelComment(reel.id, body); reels = api.fetchReels(); message = "Comment added"; error = false } catch (e: Exception) { message = e.message ?: "Could not comment"; error = true } } },
+                            onReport = { reel -> scope.launch { try { api.reportContent("reel", reel.id, "Inappropriate or abusive Reel"); message = "Report submitted for review"; error = false } catch (e: Exception) { message = e.message ?: "Could not report Reel"; error = true } } })
                         "Notifications" -> NotificationScreen(notifications, onRead = { item -> scope.launch { try { api.markNotificationRead(item.id); notifications = api.fetchNotifications() } catch (e: Exception) { message = e.message ?: "Could not update notification"; error = true } } })
                         "Profile" -> {
                             Text("Your profile", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold,
@@ -435,7 +436,7 @@ private fun MediaPreview(url: String, modifier: Modifier = Modifier) {
 @Composable
 private fun ReelsScreen(reels: List<LinkReel>, caption: String, onCaption: (String) -> Unit, mediaSelected: Boolean,
                         busy: Boolean, message: String, isError: Boolean, onPick: () -> Unit, onPublish: () -> Unit, onRefresh: () -> Unit,
-                        onLike: (LinkReel) -> Unit, onComment: (LinkReel, String) -> Unit) {
+                        onLike: (LinkReel) -> Unit, onComment: (LinkReel, String) -> Unit, onReport: (LinkReel) -> Unit) {
     var commentDraft by remember { mutableStateOf("") }
     val pagerState = rememberPagerState(pageCount = { reels.size.coerceAtLeast(1) })
     Column(Modifier.fillMaxSize()) {
@@ -468,6 +469,8 @@ private fun ReelsScreen(reels: List<LinkReel>, caption: String, onCaption: (Stri
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             TextButton(onClick = { onLike(reel) }) { Icon(if (reel.likedByMe) Icons.Default.Favorite else Icons.Default.FavoriteBorder, null, tint = if (reel.likedByMe) Color(0xFFFF6B8A) else Color.White); Text(" ${reel.likeCount}", color = Color.White) }
                             Text("${reel.commentCount} comments", color = Color.LightGray, fontSize = 12.sp)
+                            Spacer(Modifier.weight(1f))
+                            TextButton(onClick = { onReport(reel) }) { Text("Report", color = Color(0xFFFFA0A0), fontSize = 11.sp) }
                         }
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             OutlinedTextField(commentDraft, { commentDraft = it }, modifier = Modifier.weight(1f), placeholder = { Text("Add a comment") }, singleLine = true)
