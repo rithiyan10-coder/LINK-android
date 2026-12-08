@@ -15,7 +15,6 @@ jobs:
     env:
       ANDROID_HOME: /usr/local/lib/android/sdk
       ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
-      LINK_SIGNING_AVAILABLE: ${{ secrets.LINK_UPLOAD_KEYSTORE_BASE64 != '' && secrets.LINK_UPLOAD_STORE_PASSWORD != '' && secrets.LINK_UPLOAD_KEY_ALIAS != '' && secrets.LINK_UPLOAD_KEY_PASSWORD != '' }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -60,7 +59,7 @@ jobs:
         run: gradle --no-daemon lintDebug
 
       - name: Prepare Play signing key
-        if: env.LINK_SIGNING_AVAILABLE == 'true'
+        if: vars.LINK_SIGNING_ENABLED == 'true'
         env:
           KEYSTORE_BASE64: ${{ secrets.LINK_UPLOAD_KEYSTORE_BASE64 }}
           STORE_PASSWORD: ${{ secrets.LINK_UPLOAD_STORE_PASSWORD }}
@@ -75,7 +74,7 @@ jobs:
           echo "LINK_UPLOAD_KEY_PASSWORD=$KEY_PASSWORD" >> "$GITHUB_ENV"
 
       - name: Build signed Play Store AAB
-        if: env.LINK_SIGNING_AVAILABLE == 'true'
+        if: vars.LINK_SIGNING_ENABLED == 'true'
         run: gradle --no-daemon bundleRelease
 
       - name: Upload debug APK
@@ -88,7 +87,7 @@ jobs:
           retention-days: 7
 
       - name: Upload signed Play Store AAB
-        if: success() && hashFiles('app/build/outputs/bundle/release/*.aab') != ''
+        if: vars.LINK_SIGNING_ENABLED == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: LINK-playstore-aab
