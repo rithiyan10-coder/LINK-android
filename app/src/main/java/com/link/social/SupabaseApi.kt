@@ -97,6 +97,40 @@ class SupabaseApi(context: Context) {
         prefs.edit().clear().apply()
     }
 
+    suspend fun deleteAccount() = withContext(Dispatchers.IO) {
+        val token = getSecret("access_token") ?: error("Please sign in again.")
+        val call = Request.Builder().url("$base/functions/v1/delete-account")
+            .header("apikey", key).header("Authorization", "Bearer $token")
+            .post("{}".toRequestBody("application/json; charset=utf-8".toMediaType())).build()
+        http.newCall(call).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            if (!response.isSuccessful) error(if (body.isBlank()) "Account deletion could not be completed. Please try again later." else body)
+        }
+        prefs.edit().clear().apply()
+    }
+
+    suspend fun blockUser(blockedUserId: String) = withContext(Dispatchers.IO) {
+        val me = prefs.getString("user_id", null) ?: error("Please sign in again.")
+        require(me != blockedUserId) { "You cannot block your own account." }
+        request("POST", "/rest/v1/user_blocks", JSONArray().put(JSONObject()
+            .put("user_id", me).put("blocked_user_id", blockedUserId)), true,
+            "resolution=ignore-duplicates,return=minimal")
+    }
+
+    suspend fun reportContent(targetType: String, targetId: String, reason: String) = withContext(Dispatchers.IO) {
+        require(targetType == "post" || targetType == "user") { "Invalid report type." }
+        val me = prefs.getString("user_id", null) ?: error("Please sign in again.")
+        val payload = JSONObject().put("reporter_id", me).put("target_type", targetType)
+            .put("target_id", targetId).put("reason", reason.take(500))
+        request("POST", "/rest/v1/content_reports", JSONArray().put(payload), true, "return=minimal")
+    }
+
+    private fun blockedUserIds(): Set<String> {
+        val me = prefs.getString("user_id", null) ?: return emptySet()
+        val rows = JSONArray(request("GET", "/rest/v1/user_blocks?select=blocked_user_id&user_id=eq.$me", null, true))
+        return (0 until rows.length()).map { rows.getJSONObject(it).optString("blocked_user_id") }.toSet()
+    }
+
     suspend fun fetchPosts(before: String? = null): List<LinkPost> = withContext(Dispatchers.IO) {
         val cursor = before?.let { "&created_at=lt.${java.net.URLEncoder.encode(it, "UTF-8")}" }.orEmpty()
         val raw = request("GET", "/rest/v1/posts?select=id,author_id,body,created_at,media_urls&visibility=eq.public&order=created_at.desc&limit=30$cursor", null, auth = true)
@@ -105,8 +139,10 @@ class SupabaseApi(context: Context) {
             val p = arr.getJSONObject(i)
             LinkPost(p.getString("id"), p.getString("author_id"), p.optString("body"), p.optString("created_at"), mediaUrls = p.optJSONArray("media_urls")?.let { a -> (0 until a.length()).map { idx -> a.optString(idx).let { path -> if (path.startsWith("http")) path else publicMediaUrl(path) } } } ?: emptyList())
         }
-        if (basePosts.isEmpty()) return@withContext emptyList()
-        val ids = basePosts.joinToString(",") { it.id }
+        val blockedIds = blockedUserIds()
+        val visiblePosts = basePosts.filterNot { it.authorId in blockedIds }
+        if (visiblePosts.isEmpty()) return@withContext emptyList()
+        val ids = visiblePosts.joinToString(",") { it.id }
         val likes = JSONArray(request("GET", "/rest/v1/likes?select=post_id,user_id&post_id=in.(${ids})", null, auth = true))
         val comments = JSONArray(request("GET", "/rest/v1/comments?select=id,post_id,author_id,body,created_at&post_id=in.(${ids})&order=created_at.asc&limit=500", null, auth = true))
         val myId = prefs.getString("user_id", null)
@@ -121,7 +157,7 @@ class SupabaseApi(context: Context) {
             val c = LinkComment(row.getString("id"), row.getString("post_id"), row.getString("author_id"), row.optString("body"), row.optString("created_at"))
             commentsByPost.getOrPut(c.postId) { mutableListOf() }.add(c)
         }
-        basePosts.map { p ->
+        visiblePosts.map { p ->
             val postLikes = likesByPost[p.id].orEmpty()
             val postComments = commentsByPost[p.id].orEmpty()
             p.copy(likeCount = postLikes.size, commentCount = postComments.size, likedByMe = myId != null && postLikes.contains(myId), comments = postComments)
@@ -206,12 +242,14 @@ class SupabaseApi(context: Context) {
             val r = arr.getJSONObject(i)
             LinkReel(r.getString("id"), r.getString("user_id"), r.optString("caption"), publicMediaUrl(r.getString("storage_path")), r.optString("created_at"))
         }
-        if (baseReels.isEmpty()) return@withContext emptyList()
-        val ids = baseReels.joinToString(",") { it.id }
+        val blockedIds = blockedUserIds()
+        val visibleReels = baseReels.filterNot { it.userId in blockedIds }
+        if (visibleReels.isEmpty()) return@withContext emptyList()
+        val ids = visibleReels.joinToString(",") { it.id }
         val likes = JSONArray(request("GET", "/rest/v1/reel_likes?select=reel_id,user_id&reel_id=in.($ids)", null, true))
         val comments = JSONArray(request("GET", "/rest/v1/reel_comments?select=reel_id&reel_id=in.($ids)", null, true))
         val me = prefs.getString("user_id", null)
-        baseReels.map { reel ->
+        visibleReels.map { reel ->
             val reelLikes = (0 until likes.length()).map { likes.getJSONObject(it) }.filter { it.optString("reel_id") == reel.id }
             val commentCount = (0 until comments.length()).count { comments.getJSONObject(it).optString("reel_id") == reel.id }
             reel.copy(likeCount = reelLikes.size, likedByMe = reelLikes.any { it.optString("user_id") == me }, commentCount = commentCount)
@@ -292,7 +330,9 @@ class SupabaseApi(context: Context) {
     suspend fun searchPeople(query: String): List<LinkPerson> = withContext(Dispatchers.IO) {
         val term = java.net.URLEncoder.encode("%${query.trim().removePrefix("@").replace("%", "\\%").replace("_", "\\_")}%", "UTF-8")
         val arr = JSONArray(request("GET", "/rest/v1/profiles?select=id,username,display_name,bio&or=(username.ilike.$term,display_name.ilike.$term)&limit=30", null, true))
+        val blockedIds = blockedUserIds()
         (0 until arr.length()).map { i -> val p = arr.getJSONObject(i); LinkPerson(p.getString("id"), p.optString("username"), p.optString("display_name"), p.optString("bio")) }
+            .filterNot { it.id in blockedIds }
     }
 
     suspend fun fetchNotifications(): List<LinkNotification> = withContext(Dispatchers.IO) {
