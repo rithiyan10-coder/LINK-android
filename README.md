@@ -55,3 +55,7 @@ Push delivery is not live until a Firebase Android app is created and its `googl
 Supabase migrations were applied and the Security Advisor returned no findings. Android compilation and device testing have not been run in this environment; this project archive does not include a Gradle wrapper or Android SDK. Reels video playback/swipe behavior and chat UI therefore still need device verification.
 
 The `send-push` Edge Function has been deployed to the linked Supabase project. It intentionally rejects requests unless the `x-webhook-secret` matches `PUSH_WEBHOOK_SECRET`. The function still requires the Firebase service-account secret and a Database Webhook on `public.notifications` INSERT before any push can be delivered.
+
+
+## CI verification
+A pull-request build was requested to verify the Android debug APK, unit tests, and lint checks.
