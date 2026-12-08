@@ -35,9 +35,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 
 private val Ink = Color(0xFFF7F8F2)
-private val Accent = Color(0xFFB8E34B)
+private val Accent = Color(0xFF789C28)
 private val Panel = Color(0xFFFFFFFF)
-private val Muted = Color(0xFF73766C)
+private val Muted = Color(0xFF6B7063)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -158,7 +158,7 @@ fun LinkApp(api: SupabaseApi) {
         onDispose { socket?.close() }
     }
 
-    MaterialTheme(colorScheme = lightColorScheme(primary = Color(0xFF26311B), secondary = Accent, background = Ink, surface = Panel)) {
+    MaterialTheme(colorScheme = lightColorScheme(primary = Color(0xFF26311B), onPrimary = Color.White, secondary = Accent, onSecondary = Color.White, background = Ink, onBackground = Color(0xFF20231B), surface = Panel, onSurface = Color(0xFF20231B))) {
         if (!loggedIn) {
             AuthScreen(isSignup, { isSignup = it }, email, { email = it }, password, { password = it },
                 username, { username = it }, displayName, { displayName = it }, busy, message, error,
@@ -183,7 +183,7 @@ fun LinkApp(api: SupabaseApi) {
                         Text("LINK", fontSize = 27.sp, fontWeight = FontWeight.Black, color = Color(0xFF20231B))
                         IconButton(onClick = { selected = "Notifications" }) {
                             BadgedBox(badge = { if (notifications.any { !it.isRead }) Badge { Text(notifications.count { !it.isRead }.toString()) } }) {
-                                Icon(Icons.Default.NotificationsNone, "Notifications", tint = Color.White)
+                                Icon(Icons.Default.NotificationsNone, "Notifications", tint = Color(0xFF20231B))
                             }
                         }
                     }
@@ -203,7 +203,7 @@ fun LinkApp(api: SupabaseApi) {
                 Column(Modifier.padding(padding).fillMaxSize().padding(horizontal = 16.dp)) {
                     when (selected) {
                         "Home" -> {
-                            Text("Your world. Your people.", color = Color.White, fontSize = 22.sp,
+                            Text("Your world. Your people.", color = Color(0xFF20231B), fontSize = 22.sp,
                                 fontWeight = FontWeight.Bold, modifier = Modifier.padding(vertical = 12.dp))
                             Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(18.dp)) {
                                 Column(Modifier.padding(14.dp)) {
@@ -292,7 +292,7 @@ fun LinkApp(api: SupabaseApi) {
                                     OutlinedButton(onClick = { profileMediaPicker.launch("image/*") }, enabled = !busy, modifier = Modifier.padding(bottom = 12.dp)) { Icon(Icons.Default.PhotoCamera, null); Spacer(Modifier.width(6.dp)); Text("Change profile photo") }
                                     Text(profile!!.displayName, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
                                     Text("@${profile!!.username}", color = Accent, modifier = Modifier.padding(top = 4.dp))
-                                    Text(user?.email.orEmpty(), color = Color.LightGray, modifier = Modifier.padding(top = 4.dp))
+                                    Text(user?.email.orEmpty(), color = Muted, modifier = Modifier.padding(top = 4.dp))
                                     if (profile!!.bio.isNotBlank()) Text(profile!!.bio, color = Color.White, modifier = Modifier.padding(top = 14.dp))
                                     if (profile!!.website.isNotBlank()) Text(profile!!.website, color = Accent, modifier = Modifier.padding(top = 6.dp))
                                     Button(onClick = { editingProfile = true }, modifier = Modifier.padding(top = 18.dp)) {
@@ -522,7 +522,7 @@ private fun ChatScreen(conversations: List<LinkConversation>, active: LinkConver
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
                 IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, null, tint = Color.White) }
                 Text(active.title, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.weight(1f)); Text("LIVE", color = Color(0xFF9BE7B0), fontSize = 10.sp)
+                Spacer(Modifier.weight(1f)); Text("LIVE", color = Accent, fontSize = 10.sp)
             }
             if (typingUsers.isNotEmpty()) Text(typingUsers.joinToString { it.displayName } + if (typingUsers.size == 1) " is typing…" else " are typing…", color = Accent, fontSize = 11.sp, modifier = Modifier.padding(start = 8.dp, bottom = 4.dp))
             LazyColumn(Modifier.weight(1f).fillMaxWidth(), reverseLayout = false, verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(vertical = 8.dp)) {
