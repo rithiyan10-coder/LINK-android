@@ -15,6 +15,7 @@ jobs:
     env:
       ANDROID_HOME: /usr/local/lib/android/sdk
       ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+      LINK_SIGNING_AVAILABLE: ${{ secrets.LINK_UPLOAD_KEYSTORE_BASE64 != '' && secrets.LINK_UPLOAD_STORE_PASSWORD != '' && secrets.LINK_UPLOAD_KEY_ALIAS != '' && secrets.LINK_UPLOAD_KEY_PASSWORD != '' }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -59,19 +60,22 @@ jobs:
         run: gradle --no-daemon lintDebug
 
       - name: Prepare Play signing key
-        if: ${{ secrets.LINK_UPLOAD_KEYSTORE_BASE64 != '' && secrets.LINK_UPLOAD_STORE_PASSWORD != '' && secrets.LINK_UPLOAD_KEY_ALIAS != '' && secrets.LINK_UPLOAD_KEY_PASSWORD != '' }}
+        if: env.LINK_SIGNING_AVAILABLE == 'true'
         env:
           KEYSTORE_BASE64: ${{ secrets.LINK_UPLOAD_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.LINK_UPLOAD_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.LINK_UPLOAD_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.LINK_UPLOAD_KEY_PASSWORD }}
         run: |
           mkdir -p "$RUNNER_TEMP/link-signing"
           echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/link-signing/upload.jks"
           echo "LINK_UPLOAD_STORE_FILE=$RUNNER_TEMP/link-signing/upload.jks" >> "$GITHUB_ENV"
-          echo "LINK_UPLOAD_STORE_PASSWORD=${{ secrets.LINK_UPLOAD_STORE_PASSWORD }}" >> "$GITHUB_ENV"
-          echo "LINK_UPLOAD_KEY_ALIAS=${{ secrets.LINK_UPLOAD_KEY_ALIAS }}" >> "$GITHUB_ENV"
-          echo "LINK_UPLOAD_KEY_PASSWORD=${{ secrets.LINK_UPLOAD_KEY_PASSWORD }}" >> "$GITHUB_ENV"
+          echo "LINK_UPLOAD_STORE_PASSWORD=$STORE_PASSWORD" >> "$GITHUB_ENV"
+          echo "LINK_UPLOAD_KEY_ALIAS=$KEY_ALIAS" >> "$GITHUB_ENV"
+          echo "LINK_UPLOAD_KEY_PASSWORD=$KEY_PASSWORD" >> "$GITHUB_ENV"
 
       - name: Build signed Play Store AAB
-        if: ${{ secrets.LINK_UPLOAD_KEYSTORE_BASE64 != '' && secrets.LINK_UPLOAD_STORE_PASSWORD != '' && secrets.LINK_UPLOAD_KEY_ALIAS != '' && secrets.LINK_UPLOAD_KEY_PASSWORD != '' }}
+        if: env.LINK_SIGNING_AVAILABLE == 'true'
         run: gradle --no-daemon bundleRelease
 
       - name: Upload debug APK
