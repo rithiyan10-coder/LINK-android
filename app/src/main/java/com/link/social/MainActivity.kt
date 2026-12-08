@@ -92,6 +92,14 @@ fun LinkApp(api: SupabaseApi) {
     var message by remember { mutableStateOf("") }
     var error by remember { mutableStateOf(false) }
 
+    suspend fun loadProfile() {
+        try {
+            val p = api.fetchProfile(); profile = p
+            editUsername = p.username; editDisplayName = p.displayName; editBio = p.bio; editWebsite = p.website
+            message = ""; error = false
+        } catch (e: Exception) { message = e.message ?: "Could not load profile"; error = true }
+    }
+
     val postMediaPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri -> postMediaUri = uri }
     val profileMediaPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) scope.launch {
@@ -114,14 +122,6 @@ fun LinkApp(api: SupabaseApi) {
             posts = posts + next.filterNot { item -> posts.any { it.id == item.id } }
             hasMorePosts = next.size == 30
         } catch (e: Exception) { message = e.message ?: "Could not load more posts"; error = true }
-    }
-
-    suspend fun loadProfile() {
-        try {
-            val p = api.fetchProfile(); profile = p
-            editUsername = p.username; editDisplayName = p.displayName; editBio = p.bio; editWebsite = p.website
-            message = ""; error = false
-        } catch (e: Exception) { message = e.message ?: "Could not load profile"; error = true }
     }
 
     LaunchedEffect(loggedIn) { if (loggedIn) { loadFeed(); try { notifications = api.fetchNotifications() } catch (_: Exception) { } } }
