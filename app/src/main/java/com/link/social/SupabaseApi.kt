@@ -118,7 +118,7 @@ class SupabaseApi(context: Context) {
     }
 
     suspend fun reportContent(targetType: String, targetId: String, reason: String) = withContext(Dispatchers.IO) {
-        require(targetType == "post" || targetType == "user") { "Invalid report type." }
+        require(targetType == "post" || targetType == "user" || targetType == "reel") { "Invalid report type." }
         val me = prefs.getString("user_id", null) ?: error("Please sign in again.")
         val payload = JSONObject().put("reporter_id", me).put("target_type", targetType)
             .put("target_id", targetId).put("reason", reason.take(500))
