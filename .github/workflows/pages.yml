@@ -1,9 +1,6 @@
 name: Publish LINK policy pages
 
 on:
-  push:
-    branches: [playstore-release-prep]
-    paths: ['docs/**', '.github/workflows/pages.yml']
   workflow_dispatch:
 
 permissions:
