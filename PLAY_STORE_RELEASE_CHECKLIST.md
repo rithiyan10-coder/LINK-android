@@ -17,7 +17,7 @@ This branch contains the first release-preparation pass. It is not yet ready to 
    - LINK_UPLOAD_STORE_PASSWORD
    - LINK_UPLOAD_KEY_ALIAS
    - LINK_UPLOAD_KEY_PASSWORD
-   Add repository Actions variable LINK_SIGNING_ENABLED=true. Never commit the keystore or passwords.
+   Use the manual “Play Store Release AAB” workflow after adding all four secrets. Never commit the keystore or passwords.
 2. Apply Supabase migration `20261209090000_play_store_moderation.sql`.
 3. Deploy `supabase/functions/delete-account` and configure Edge Function secrets SUPABASE_URL, SUPABASE_ANON_KEY and SUPABASE_SERVICE_ROLE_KEY. Verify deletion against a test account before release.
 4. Configure Firebase Android app and add the matching `google-services.json`; configure the existing send-push function and notification webhook before claiming push delivery works.
