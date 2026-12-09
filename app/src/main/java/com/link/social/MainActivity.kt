@@ -1,6 +1,9 @@
 package com.link.social
 
 import android.os.Bundle
+import android.os.Build
+import android.Manifest
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.widget.VideoView
 import android.widget.MediaController
@@ -10,6 +13,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import coil.compose.AsyncImage
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
+import com.google.firebase.messaging.FirebaseMessaging
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -49,6 +55,8 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun LinkApp(api: SupabaseApi) {
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
     var loggedIn by remember { mutableStateOf(api.hasSession()) }
     var user by remember { mutableStateOf(api.currentUser()) }
     var selected by remember { mutableStateOf("Home") }
@@ -89,6 +97,7 @@ fun LinkApp(api: SupabaseApi) {
     var editWebsite by remember { mutableStateOf("") }
     var editingProfile by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
+    var confirmDeleteAccount by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
     var error by remember { mutableStateOf(false) }
 
@@ -124,7 +133,22 @@ fun LinkApp(api: SupabaseApi) {
         } catch (e: Exception) { message = e.message ?: "Could not load more posts"; error = true }
     }
 
-    LaunchedEffect(loggedIn) { if (loggedIn) { loadFeed(); try { notifications = api.fetchNotifications() } catch (_: Exception) { } } }
+    LaunchedEffect(loggedIn) {
+        if (loggedIn) {
+            loadFeed()
+            try { notifications = api.fetchNotifications() } catch (_: Exception) { }
+            val firebaseAvailable = runCatching {
+                FirebaseMessaging.getInstance().token.addOnSuccessListener { token ->
+                    scope.launch { runCatching { api.registerPushToken(token) } }
+                }
+            }.isSuccess
+            if (firebaseAvailable && Build.VERSION.SDK_INT >= 33 &&
+                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+            ) {
+                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+    }
     LaunchedEffect(loggedIn, selected) { if (loggedIn && selected == "Reels") try { reels = api.fetchReels() } catch (e: Exception) { message = e.message ?: "Could not load Reels"; error = true } }
     LaunchedEffect(loggedIn, selected) {
         if (loggedIn && selected == "Profile") loadProfile()
@@ -234,7 +258,12 @@ fun LinkApp(api: SupabaseApi) {
                             if (message.isNotBlank()) Text(message, color = if (error) Color(0xFFFF8585) else Color(0xFF9BE7B0))
                             LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 12.dp)) {
                                 items(posts, key = { it.id }) { post ->
-                                    PostCard(post = post, onLike = {
+                                    PostCard(post = post, onReport = { item ->
+                                        scope.launch {
+                                            try { api.reportContent("post", item.id, "Inappropriate or abusive post"); message = "Report submitted for review"; error = false }
+                                            catch (e: Exception) { message = e.message ?: "Could not submit report"; error = true }
+                                        }
+                                    }, onLike = {
                                         val old = post
                                         posts = posts.map { if (it.id == old.id) it.copy(likedByMe = !it.likedByMe,
                                             likeCount = (it.likeCount + if (it.likedByMe) -1 else 1).coerceAtLeast(0)) else it }
@@ -262,7 +291,8 @@ fun LinkApp(api: SupabaseApi) {
                             onPublish = { val uri = reelMediaUri; if (uri != null) scope.launch { busy = true; try { val path = api.uploadPublicMedia(uri, "reels"); api.createReel(reelCaption, path); reelCaption = ""; reelMediaUri = null; reels = api.fetchReels(); message = "Reel published"; error = false } catch (e: Exception) { message = e.message ?: "Reel upload failed"; error = true } finally { busy = false } } },
                             onRefresh = { scope.launch { try { reels = api.fetchReels() } catch (e: Exception) { message = e.message ?: "Could not refresh Reels"; error = true } } },
                             onLike = { reel -> scope.launch { try { api.toggleReelLike(reel.id, reel.likedByMe); reels = api.fetchReels() } catch (e: Exception) { message = e.message ?: "Could not like reel"; error = true } } },
-                            onComment = { reel, body -> scope.launch { try { api.addReelComment(reel.id, body); reels = api.fetchReels(); message = "Comment added"; error = false } catch (e: Exception) { message = e.message ?: "Could not comment"; error = true } } })
+                            onComment = { reel, body -> scope.launch { try { api.addReelComment(reel.id, body); reels = api.fetchReels(); message = "Comment added"; error = false } catch (e: Exception) { message = e.message ?: "Could not comment"; error = true } } },
+                            onReport = { reel -> scope.launch { try { api.reportContent("reel", reel.id, "Inappropriate or abusive Reel"); message = "Report submitted for review"; error = false } catch (e: Exception) { message = e.message ?: "Could not report Reel"; error = true } } })
                         "Notifications" -> NotificationScreen(notifications, onRead = { item -> scope.launch { try { api.markNotificationRead(item.id); notifications = api.fetchNotifications() } catch (e: Exception) { message = e.message ?: "Could not update notification"; error = true } } })
                         "Profile" -> {
                             Text("Your profile", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold,
@@ -310,9 +340,50 @@ fun LinkApp(api: SupabaseApi) {
                             } else if (busy) CircularProgressIndicator()
                             Button(onClick = { scope.launch { api.signOut(); user = null; loggedIn = false; selected = "Home" } },
                                 modifier = Modifier.padding(top = 24.dp)) { Text("Log out") }
+                            OutlinedButton(onClick = { confirmDeleteAccount = true }, enabled = !busy,
+                                modifier = Modifier.padding(top = 10.dp)) { Text("Delete account", color = Color(0xFFFF8585)) }
+                            if (confirmDeleteAccount) {
+                                AlertDialog(
+                                    onDismissRequest = { confirmDeleteAccount = false },
+                                    title = { Text("Delete your LINK account?") },
+                                    text = { Text("This permanently deletes your account and associated LINK data. This action cannot be undone.") },
+                                    confirmButton = {
+                                        TextButton(enabled = !busy, onClick = {
+                                            confirmDeleteAccount = false
+                                            scope.launch {
+                                                busy = true
+                                                try {
+                                                    api.deleteAccount()
+                                                    user = null
+                                                    loggedIn = false
+                                                    selected = "Home"
+                                                    message = "Your account has been deleted."
+                                                    error = false
+                                                } catch (e: Exception) {
+                                                    message = e.message ?: "Account deletion failed"
+                                                    error = true
+                                                } finally { busy = false }
+                                            }
+                                        }) { Text("Delete permanently", color = Color(0xFFFF8585)) }
+                                    },
+                                    dismissButton = { TextButton(onClick = { confirmDeleteAccount = false }) { Text("Cancel") }
+                                    }
+                                )
+                            }
                         }
                         "ProfileVisitors" -> ProfileVisitorsScreen(visitors, onBack = { selected = "Profile" })
-                        "PublicProfile" -> PublicProfileScreen(publicProfile, onBack = { selected = "Explore" })
+                        "PublicProfile" -> PublicProfileScreen(
+                            publicProfile,
+                            onBack = { selected = "Explore" },
+                            onReport = { target -> scope.launch {
+                                try { api.reportContent("user", target.id, "Reported user profile"); message = "Report submitted for review"; error = false }
+                                catch (e: Exception) { message = e.message ?: "Could not submit report"; error = true }
+                            } },
+                            onBlock = { target -> scope.launch {
+                                try { api.blockUser(target.id); publicProfile = null; selected = "Explore"; message = "Account blocked. Their posts and Reels will be hidden."; error = false }
+                                catch (e: Exception) { message = e.message ?: "Could not block account"; error = true }
+                            } }
+                        )
                         "Circles" -> CircleScreen(circles, circleRequests, circleName, { circleName = it }, circleDescription, { circleDescription = it }, circlePrivate, { circlePrivate = it }, busy, message, error,
                             onReviewRequest = { requestItem, approve -> scope.launch { try { api.reviewCircleRequest(requestItem, approve); circleRequests = api.fetchCircleRequests(); message = if (approve) "Member approved" else "Request declined"; error = false } catch (e: Exception) { message = e.message ?: "Could not update request"; error = true } } },
                             onCreate = { scope.launch { busy = true; try { api.createCircle(circleName.trim(), circleDescription.trim(), circlePrivate); circleName = ""; circleDescription = ""; circles = api.fetchCircles(); circleRequests = api.fetchCircleRequests(); message = "Circle created"; error = false } catch (e: Exception) { message = e.message ?: "Create failed"; error = true } finally { busy = false } } },
@@ -334,7 +405,7 @@ fun LinkApp(api: SupabaseApi) {
 }
 
 @Composable
-private fun PostCard(post: LinkPost, onLike: () -> Unit, onComment: (String) -> Unit) {
+private fun PostCard(post: LinkPost, onReport: (LinkPost) -> Unit, onLike: () -> Unit, onComment: (String) -> Unit) {
     var showComments by remember(post.id) { mutableStateOf(false) }
     var draft by remember(post.id) { mutableStateOf("") }
     Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
@@ -353,6 +424,8 @@ private fun PostCard(post: LinkPost, onLike: () -> Unit, onComment: (String) -> 
                     Icon(Icons.Default.ModeComment, contentDescription = "Comments", tint = Color.LightGray)
                     Spacer(Modifier.width(5.dp)); Text("${post.commentCount}", color = Color.White)
                 }
+                Spacer(Modifier.weight(1f))
+                TextButton(onClick = { onReport(post) }) { Text("Report", color = Color(0xFFFFA0A0), fontSize = 11.sp) }
             }
             if (showComments) {
                 Divider(color = Color.DarkGray)
@@ -386,7 +459,7 @@ private fun MediaPreview(url: String, modifier: Modifier = Modifier) {
 @Composable
 private fun ReelsScreen(reels: List<LinkReel>, caption: String, onCaption: (String) -> Unit, mediaSelected: Boolean,
                         busy: Boolean, message: String, isError: Boolean, onPick: () -> Unit, onPublish: () -> Unit, onRefresh: () -> Unit,
-                        onLike: (LinkReel) -> Unit, onComment: (LinkReel, String) -> Unit) {
+                        onLike: (LinkReel) -> Unit, onComment: (LinkReel, String) -> Unit, onReport: (LinkReel) -> Unit) {
     var commentDraft by remember { mutableStateOf("") }
     val pagerState = rememberPagerState(pageCount = { reels.size.coerceAtLeast(1) })
     Column(Modifier.fillMaxSize()) {
@@ -419,6 +492,8 @@ private fun ReelsScreen(reels: List<LinkReel>, caption: String, onCaption: (Stri
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             TextButton(onClick = { onLike(reel) }) { Icon(if (reel.likedByMe) Icons.Default.Favorite else Icons.Default.FavoriteBorder, null, tint = if (reel.likedByMe) Color(0xFFFF6B8A) else Color.White); Text(" ${reel.likeCount}", color = Color.White) }
                             Text("${reel.commentCount} comments", color = Color.LightGray, fontSize = 12.sp)
+                            Spacer(Modifier.weight(1f))
+                            TextButton(onClick = { onReport(reel) }) { Text("Report", color = Color(0xFFFFA0A0), fontSize = 11.sp) }
                         }
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             OutlinedTextField(commentDraft, { commentDraft = it }, modifier = Modifier.weight(1f), placeholder = { Text("Add a comment") }, singleLine = true)
@@ -609,7 +684,7 @@ private fun ProfileVisitorsScreen(visitors: List<LinkVisitor>, onBack: () -> Uni
 }
 
 @Composable
-private fun PublicProfileScreen(profile: LinkProfile?, onBack: () -> Unit) {
+private fun PublicProfileScreen(profile: LinkProfile?, onBack: () -> Unit, onReport: (LinkProfile) -> Unit, onBlock: (LinkProfile) -> Unit) {
     Column(Modifier.fillMaxSize().padding(16.dp)) {
         IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, null, tint = Color.White) }
         if (profile == null) { CircularProgressIndicator() } else {
@@ -618,6 +693,10 @@ private fun PublicProfileScreen(profile: LinkProfile?, onBack: () -> Unit) {
             Text("@${profile.username}", color = Accent)
             if (profile.bio.isNotBlank()) Text(profile.bio, color = Color.White, modifier = Modifier.padding(top = 12.dp))
             if (profile.website.isNotBlank()) Text(profile.website, color = Accent, modifier = Modifier.padding(top = 8.dp))
+            Row(Modifier.fillMaxWidth().padding(top = 18.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { onReport(profile) }) { Text("Report", color = Color(0xFFFFA0A0)) }
+                OutlinedButton(onClick = { onBlock(profile) }) { Text("Block account", color = Color(0xFFFF8585)) }
+            }
         }
     }
 }

@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Delete your LINK account</title><style>body{font:16px/1.6 system-ui,sans-serif;max-width:620px;margin:40px auto;padding:0 20px;color:#24212b}h1{color:#553c8f}label,input,button{display:block;width:100%;box-sizing:border-box;margin:10px 0}input,button{padding:12px;border-radius:8px;border:1px solid #bbb}button{background:#6246a5;color:#fff;border:0;font-weight:700}button:disabled{opacity:.5}#status{white-space:pre-wrap}</style></head>
+<body><h1>Delete your LINK account</h1><p>Sign in with the LINK account you want to delete. After you confirm, the request permanently deletes the account and associated profile data. This cannot be undone.</p>
+<label>Email<input id="email" type="email" autocomplete="username" required></label>
+<label>Password<input id="password" type="password" autocomplete="current-password" required></label>
+<button id="signin">Sign in</button>
+<p id="signedin" hidden></p>
+<button id="delete" hidden disabled>Delete account permanently</button>
+<p id="status" role="status"></p>
+<p>If you cannot sign in, use the in-app Profile → Delete account option or contact the support address published in the LINK Privacy Policy.</p>
+<script type="module">
+import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
+const supabase = createClient('https://bhpadcnhafutosaiwyuv.supabase.co','sb_publishable_Nr-Ota_-Ie-jt_7vnP20Qw_cf8s6dlw');
+const status = document.getElementById('status');
+const signIn = document.getElementById('signin');
+const deleteButton = document.getElementById('delete');
+signIn.addEventListener('click', async () => {
+  status.textContent = 'Signing in…';
+  const { data, error } = await supabase.auth.signInWithPassword({ email: document.getElementById('email').value.trim(), password: document.getElementById('password').value });
+  if (error) { status.textContent = error.message; return; }
+  document.getElementById('signedin').hidden = false;
+  document.getElementById('signedin').textContent = 'Signed in as ' + data.user.email;
+  deleteButton.hidden = false; deleteButton.disabled = false;
+  signIn.disabled = true;
+});
+deleteButton.addEventListener('click', async () => {
+  if (!confirm('Permanently delete this LINK account and its associated data?')) return;
+  deleteButton.disabled = true; status.textContent = 'Submitting deletion…';
+  const { error } = await supabase.functions.invoke('delete-account', { method: 'POST', body: {} });
+  if (error) { status.textContent = 'Deletion failed: ' + error.message; deleteButton.disabled = false; return; }
+  await supabase.auth.signOut();
+  status.textContent = 'Your LINK account deletion request has been completed.';
+  document.getElementById('signedin').textContent = 'Account deleted';
+});
+</script></body></html>
